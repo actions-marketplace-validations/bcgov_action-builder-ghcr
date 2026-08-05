@@ -2,10 +2,9 @@ name: PR
 
 on:
   pull_request:
-  pull_request_target:
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
   cancel-in-progress: true
 
 permissions:
@@ -19,14 +18,14 @@ jobs:
     name: Build
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
       - id: build
         uses: ./
         with:
           package: backend
           repository: bcgov/quickstart-openshift
 
-      - if: steps.build.outputs.skip != 'true' && steps.build.outputs.triggered != 'false'
+      - if: steps.build.outputs.triggered != 'false'
         run: |
           # Verify outputs
           echo "Outputs: ${{ toJSON(steps.build.outputs) }}"
@@ -34,6 +33,15 @@ jobs:
             echo "Error! Verify outputs."
             exit 1
           fi
+          if [ "${{ steps.build.outputs.registry_host }}" != "ghcr.io" ]; then
+            echo "Error! registry_host mismatch: ${{ steps.build.outputs.registry_host }}"
+            exit 1
+          fi
+          if [ -z "${{ steps.build.outputs.image_path }}" ]; then
+            echo "Error! image_path is empty."
+            exit 1
+          fi
+          echo "Verified registry_host and image_path: ${{ steps.build.outputs.registry_host }} and ${{ steps.build.outputs.image_path }}"
 
   # No attestation, no id-token, no build
   no-attestation:
@@ -44,7 +52,7 @@ jobs:
       packages: write
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
       - id: no-attestation
         uses: ./
         with:
@@ -55,12 +63,20 @@ jobs:
           tag_fallback: test
           triggers: ('frontend/')
 
-      - if: steps.no-attestation.outputs.skip != 'true' && steps.no-attestation.outputs.triggered != 'false'
+      - if: steps.no-attestation.outputs.triggered != 'false'
         run: |
           # Verify outputs
           echo "Outputs: ${{ toJSON(steps.no-attestation.outputs) }}"
           if [ -z "${{ steps.no-attestation.outputs.digest }}" ]; then
             echo "Error! Verify outputs."
+            exit 1
+          fi
+          if [ "${{ steps.no-attestation.outputs.registry_host }}" != "ghcr.io" ]; then
+            echo "Error! registry_host mismatch: ${{ steps.no-attestation.outputs.registry_host }}"
+            exit 1
+          fi
+          if [ -z "${{ steps.no-attestation.outputs.image_path }}" ]; then
+            echo "Error! image_path is empty."
             exit 1
           fi
 
@@ -69,7 +85,7 @@ jobs:
     name: Advanced
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
       - id: advanced
         uses: ./
         with:
@@ -82,12 +98,29 @@ jobs:
             ${{ github.event.number }}-multiline
             pr-latest
 
+      - if: steps.advanced.outputs.triggered != 'false'
+        run: |
+          # Verify outputs
+          echo "Outputs: ${{ toJSON(steps.advanced.outputs) }}"
+          if [ -z "${{ steps.advanced.outputs.digest }}" ]; then
+            echo "Error! Verify outputs."
+            exit 1
+          fi
+          if [ "${{ steps.advanced.outputs.registry_host }}" != "ghcr.io" ]; then
+            echo "Error! registry_host mismatch: ${{ steps.advanced.outputs.registry_host }}"
+            exit 1
+          fi
+          if [ -z "${{ steps.advanced.outputs.image_path }}" ]; then
+            echo "Error! image_path is empty."
+            exit 1
+          fi
+
   # Test single-package repo format (no package in path)
   single-package:
     name: Single Package
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
       - id: single-package
         uses: ./
         with:
@@ -99,12 +132,20 @@ jobs:
             ${{ github.event.number }}
             single-package-test
 
-      - if: steps.single-package.outputs.skip != 'true' && steps.single-package.outputs.triggered != 'false'
+      - if: steps.single-package.outputs.triggered != 'false'
         run: |
           # Verify outputs
           echo "Outputs: ${{ toJSON(steps.single-package.outputs) }}"
           if [ -z "${{ steps.single-package.outputs.digest }}" ]; then
             echo "Error! Verify outputs."
+            exit 1
+          fi
+          if [ "${{ steps.single-package.outputs.registry_host }}" != "ghcr.io" ]; then
+            echo "Error! registry_host mismatch: ${{ steps.single-package.outputs.registry_host }}"
+            exit 1
+          fi
+          if [ -z "${{ steps.single-package.outputs.image_path }}" ]; then
+            echo "Error! image_path is empty."
             exit 1
           fi
 
@@ -113,7 +154,7 @@ jobs:
     name: Metadata Tags
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
       - id: metadata-tags
         uses: ./
         with:
@@ -134,12 +175,20 @@ jobs:
             type=ref,event=pr
             type=sha
 
-      - if: steps.metadata-tags.outputs.skip != 'true' && steps.metadata-tags.outputs.triggered != 'false'
+      - if: steps.metadata-tags.outputs.triggered != 'false'
         run: |
           # Verify outputs including labels
           echo "Outputs: ${{ toJSON(steps.metadata-tags.outputs) }}"
           if [ -z "${{ steps.metadata-tags.outputs.digest }}" ]; then
             echo "Error! Verify outputs."
+            exit 1
+          fi
+          if [ "${{ steps.metadata-tags.outputs.registry_host }}" != "ghcr.io" ]; then
+            echo "Error! registry_host mismatch: ${{ steps.metadata-tags.outputs.registry_host }}"
+            exit 1
+          fi
+          if [ -z "${{ steps.metadata-tags.outputs.image_path }}" ]; then
+            echo "Error! image_path is empty."
             exit 1
           fi
           # Verify labels output exists when metadata_tags is enabled
@@ -149,44 +198,12 @@ jobs:
           fi
           echo "Metadata tags test passed!"
 
-  # Test fork detection: same-repo PR under pull_request_target should skip
-  # This verifies the skip logic for redundant pull_request_target events with same-repo PRs.
-  # Note: Full fork PR testing (actual fork repositories) requires external fork PRs,
-  # which cannot be tested in this same-repo workflow.
-  fork-detection-skip:
-    name: Fork Detection - Skip Same-Repo PR
-    if: github.event_name == 'pull_request_target'
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v6
-      - id: fork-skip
-        uses: ./
-        with:
-          package: frontend
-          build_context: frontend
-          repository: bcgov/quickstart-openshift
-          tags: ${{ github.event.number }}-fork-skip
-          tag_fallback: test
-          triggers: ('frontend/')
-
-      - name: Verify skip behavior
-        run: |
-          if [ "${{ steps.fork-skip.outputs.triggered }}" != "false" ]; then
-            echo "Error! Expected triggered=false for same-repo PR under pull_request_target"
-            echo "Outputs: ${{ toJSON(steps.fork-skip.outputs) }}"
-            exit 1
-          fi
-          echo "✓ Correctly skipped same-repo PR under pull_request_target"
-
   results:
     name: PR Results
-    needs: [advanced, build, no-attestation, single-package, metadata-tags, fork-detection-skip]
-    if: always() && needs.fork-detection-skip.result != 'failure'
+    needs: [advanced, build, no-attestation, single-package, metadata-tags]
+    if: always()
     runs-on: ubuntu-24.04
     steps:
       - if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
         run: echo "At least one job has failed or was cancelled." && exit 1
-      - if: needs.fork-detection-skip.result == 'skipped' && github.event_name == 'pull_request'
-        run: |
-          echo "Note: fork-detection-skip job was skipped (only runs on pull_request_target events)"
       - run: echo "Success!"
